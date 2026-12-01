@@ -1,0 +1,31 @@
+schema_version = "1.0.0"
+
+id = "genome"
+version = "0.1.0"
+name = "Genome: GNM Head"
+tagline = "Parametric, riggable 3D human heads from Google's GNM model"
+maintainer = "Jareer"
+type = "add-on"
+
+website = "https://github.com/jub0t/genome"
+
+tags = ["Add Mesh", "Rigging", "Animation", "Modeling"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:Apache-2.0"]
+copyright = [
+  "2026 The Genome Authors",
+  "2026 Google LLC (GNM model and semantic sampler weights)",
+]
+
+[permissions]
+files = "Read the GNM model file and import/export parameter files"
+network = "Download the GNM Head model from Hugging Face on request"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "*.zip",
+]
