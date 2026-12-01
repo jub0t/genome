@@ -1,9 +1,15 @@
 """Shared studio setup for README renders (run inside Blender)."""
 
 import math
+import os
 
 import bpy
 from mathutils import Vector
+
+HDRI = os.path.join(
+    os.path.dirname(bpy.app.binary_path), '..', 'Resources',
+    '.'.join(map(str, bpy.app.version[:2])), 'datafiles', 'studiolights',
+    'world', 'studio.exr')
 
 
 def clear_scene():
@@ -13,7 +19,7 @@ def clear_scene():
 
 def setup_studio(target=(0.0, 0.0, 0.24), distance=0.9, lens=85,
                  resolution=(1600, 1000), engine='BLENDER_EEVEE', ortho_scale=None,
-                 view=(0.18, -1.0, 0.06),
+                 view=(0.18, -1.0, 0.06), hdri=HDRI, hdri_strength=0.6,
                  background=(0.035, 0.037, 0.042)):
   scene = bpy.context.scene
   scene.render.engine = engine
@@ -38,6 +44,12 @@ def setup_studio(target=(0.0, 0.0, 0.24), distance=0.9, lens=85,
   bg = world.node_tree.nodes.get('Background')
   bg.inputs['Color'].default_value = (*background, 1.0)
   bg.inputs['Strength'].default_value = 1.0
+  if hdri and os.path.exists(hdri):
+    # One of Blender's bundled studio lights: soft fill and reflections.
+    env = world.node_tree.nodes.new('ShaderNodeTexEnvironment')
+    env.image = bpy.data.images.load(hdri, check_existing=True)
+    world.node_tree.links.new(env.outputs['Color'], bg.inputs['Color'])
+    bg.inputs['Strength'].default_value = hdri_strength
   scene.world = world
 
   target = Vector(target)

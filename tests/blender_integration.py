@@ -295,7 +295,7 @@ def main():
   tex = skin.nodes['GNM UDIM']
   check('load UDIM textures', result == {'FINISHED'} and tex.image is not None
         and tex.image.source == 'TILED' and len(tex.image.tiles) == 7
-        and skin.nodes['Principled BSDF'].inputs['Base Color'].is_linked,
+        and skin.nodes['GNM Shader'].inputs['Skin Tone'].is_linked,
         f'{len(tex.image.tiles) if tex.image else 0} tiles')
 
   # ------------------------------------------------------------- exporters

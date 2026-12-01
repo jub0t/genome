@@ -24,7 +24,8 @@ Genome turns [GNM Head](https://arxiv.org/abs/2607.23687), a high-fidelity 3D mo
 - **Sculpt → GNM**: sculpt the identity freely, then *Project to GNM* to turn the sculpt back into clean coefficients. Optionally keep what GNM can't represent in a `sculpt_detail` key. It also fits any mesh with GNM topology (a scan registration, a fit from another tool).
 - **Symmetrize** a face as far as GNM can express, with a strength control.
 - **Python interop**: import and export `identity / expression / rotations / translation` as JSON or NPZ, exactly as `gnm.shape` uses them. A sequence with a frame axis imports as **animation**, with expressions compressed by PCA into a handful of keyframed shape keys.
-- **Production-ready mesh**: 17,821 vertices of clean quads, **UDIM UVs** (tiles 1001–1007) plus GNM's legacy per-region UVs, 46 semantic vertex groups (lips, brows, cheeks, eyes, teeth…), and region materials (skin, sclera, iris, pupil, cornea, teeth, gums, tongue, mouth). *Load UDIM Textures* wires a texture set into every material at once.
+- **Realistic procedural skin and eyes**: subsurface scattering, pores, mottling, freckles and hair-like eyebrows, with flush, lip colour and an oily T-zone placed using GNM's own anatomical regions. Fitzpatrick I–VI tone presets, no textures required. Irises get radial fibres and limbal rings. Detail is sized in real millimetres and never swims when the face moves.
+- **Production-ready mesh**: 17,821 vertices of clean quads, **UDIM UVs** (tiles 1001–1007) plus GNM's legacy per-region UVs, 46 semantic vertex groups (lips, brows, cheeks, eyes, teeth…), and region materials (skin, sclera, iris, pupil, cornea, teeth, gums, tongue, mouth). *Load UDIM Textures* wires a texture set into every material at once; on skin and iris the procedural detail stays on top.
 - **Crowds**: a grid of distinct heads in one click, each one still editable.
 - **Export anywhere**: FBX, glTF and USD carry the shape keys and armature, so heads work in Unreal, Unity, Godot and three.js.
 
@@ -55,7 +56,7 @@ Everything else ships with the add-on. The semantic samplers run in NumPy, so yo
 | **Identity** | The generator (live by default: drag a slider and the face updates), strength, randomize, symmetrize, reset. *Components* exposes the raw PCA coefficients, grouped into head, eyes and teeth. |
 | **Expression** | One slider per semantic expression, each with a re-roll button. *Neutral*, *Random* and *Save* act on the whole mix. *Custom Expression Components* edits the raw 383 coefficients. |
 | **Pose & Gaze** | Jump into pose mode, reset the pose, blend the gaze constraint, move the gaze target. |
-| **Materials** | Base colour and roughness for every region, and *Load UDIM Textures*. |
+| **Materials** | Skin tone presets (Fitzpatrick I–VI) and skin controls, iris colour, per-region colours, and *Load UDIM Textures*. |
 | **Sculpt & Fit** | *Sculpt Identity* opens sculpt mode on the identity key; *Project to GNM* fits it back. |
 | **Import / Export** | GNM parameters as `.json` / `.npz`, single frames or animations. |
 

@@ -17,6 +17,7 @@ from bpy.props import (
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 import numpy as np
 
+from . import materials as procedural
 from . import rig
 from .core import gnm_model
 from .core import semantic
@@ -611,6 +612,30 @@ with GNM topology"""
     return {'FINISHED'}
 
 
+class GENOME_OT_skin_tone(_HeadOperator, bpy.types.Operator):
+  """Set the skin tone to a Fitzpatrick-scale preset (I = lightest, \
+VI = darkest)"""
+
+  bl_idname = 'genome.skin_tone'
+  bl_label = 'Skin Tone Preset'
+
+  index: IntProperty(min=0, max=len(procedural.SKIN_TONES) - 1)
+
+  @classmethod
+  def description(cls, _context, properties):
+    return (f'Fitzpatrick type {procedural.SKIN_TONES[properties.index][0]} '
+            'skin tone')
+
+  def run(self, context, head):
+    _, tone = procedural.SKIN_TONES[self.index]
+    for slot in head.material_slots:
+      node = procedural.shader_node(slot.material)
+      if node is not None and 'Skin Tone' in node.inputs:
+        node.inputs['Skin Tone'].default_value = (*tone, 1.0)
+        slot.material.diffuse_color = (*tone, 1.0)
+    return {'FINISHED'}
+
+
 # --------------------------------------------------------------------------
 # Textures.
 # --------------------------------------------------------------------------
@@ -875,6 +900,7 @@ CLASSES = (
     GENOME_OT_pose_mode,
     GENOME_OT_sculpt_identity,
     GENOME_OT_project,
+    GENOME_OT_skin_tone,
     GENOME_OT_load_udim,
     GENOME_OT_export_params,
     GENOME_OT_import_params,

@@ -29,8 +29,10 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 import numpy as np
 
+from . import materials as procedural
 from .core import gnm_model
 from .core import semantic
+from .core import skin as skin_masks
 
 IDENTITY_KEY = 'gnm_identity'
 CUSTOM_EXPRESSION_KEY = 'gnm_custom_expression'
@@ -288,10 +290,18 @@ def _make_material(name, color, roughness, subsurface):
 
 def _build_materials(obj, model):
   face_material = np.zeros(len(model.quads), dtype=np.int32)
+  template = gnm_model.to_blender(model.template_vertices)
+  size = template.max(axis=0) - template.min(axis=0)
   for index, (name, groups, color, roughness, subsurface) in enumerate(
       MATERIALS
   ):
-    obj.data.materials.append(_make_material(name, color, roughness, subsurface))
+    if name == 'Skin':
+      mat = procedural.make_skin_material(size)
+    elif name == 'Iris':
+      mat = procedural.make_iris_material(color)
+    else:
+      mat = _make_material(name, color, roughness, subsurface)
+    obj.data.materials.append(mat)
     if groups is not None and all(
         g in model.vertex_group_names for g in groups
     ):
@@ -318,9 +328,28 @@ def _build_mesh(name, model, *, vertex_groups=True, materials=True):
   if vertex_groups:
     for group_name, weights in zip(model.vertex_group_names, model.vertex_groups):
       _add_vertex_group(obj, group_name, weights)
+  _add_shading_attributes(mesh, model)
   if materials:
     _build_materials(obj, model)
   return obj
+
+
+_SHADING_CACHE = {}
+
+
+def _add_shading_attributes(mesh, model):
+  """Anatomical masks and iris coordinates for the procedural shaders."""
+  key = id(model)
+  if key not in _SHADING_CACHE:
+    _SHADING_CACHE.clear()
+    _SHADING_CACHE[key] = (skin_masks.region_masks(model),
+                           skin_masks.iris_polar(model))
+  regions, iris = _SHADING_CACHE[key]
+  attribute = mesh.color_attributes.new(
+      procedural.REGIONS_ATTRIBUTE, 'FLOAT_COLOR', 'POINT')
+  attribute.data.foreach_set('color', regions.reshape(-1))
+  attribute = mesh.attributes.new(procedural.IRIS_ATTRIBUTE, 'FLOAT2', 'POINT')
+  attribute.data.foreach_set('vector', iris.reshape(-1))
 
 
 def _bone_frames(model, joints_blender):
@@ -714,6 +743,19 @@ def load_udim_textures(head, filepath: str, colorspace='sRGB'):
   for slot in head.material_slots:
     mat = slot.material
     if mat is None or mat.node_tree is None:
+      continue
+    group = procedural.shader_node(mat)
+    if group is not None:
+      # Procedural skin/iris: the texture replaces the base tone and the
+      # anatomical detail stays on top.
+      tex = mat.node_tree.nodes.get('GNM UDIM') or mat.node_tree.nodes.new(
+          'ShaderNodeTexImage')
+      tex.name = tex.label = 'GNM UDIM'
+      tex.location = (-650, 0)
+      tex.image = image
+      target = 'Skin Tone' if 'Skin Tone' in group.inputs else 'Iris Color'
+      mat.node_tree.links.new(tex.outputs['Color'], group.inputs[target])
+      linked += 1
       continue
     tex = mat.node_tree.nodes.get('GNM UDIM')
     bsdf = mat.node_tree.nodes.get('Principled BSDF')

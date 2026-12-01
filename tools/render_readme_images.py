@@ -20,16 +20,18 @@ semantic = sys.modules[f'{MODULE}.core.semantic']
 
 # Linear-RGB albedos and iris colours, chosen per phenotype for the demo.
 PHENOTYPES = {
-    # (gender weights, ethnicity weights): (skin, iris)
-    'm_white': (([0, 1], [0, 0, 1, 0]), (0.74, 0.52, 0.43), (0.09, 0.17, 0.26)),
-    'f_black': (([1, 0], [0, 0, 0, 1]), (0.22, 0.12, 0.08), (0.05, 0.03, 0.015)),
-    'm_asian': (([0, 1], [0, 1, 0, 0]), (0.70, 0.48, 0.31), (0.06, 0.035, 0.02)),
-    'f_middle_eastern': (([1, 0], [1, 0, 0, 0]), (0.50, 0.32, 0.19),
-                         (0.13, 0.08, 0.035)),
-    'm_black': (([0, 1], [0, 0, 0, 1]), (0.30, 0.17, 0.11), (0.06, 0.035, 0.02)),
+    # name: ((gender weights, ethnicity weights), skin, iris, brows)
+    'm_white': (([0, 1], [0, 0, 1, 0]), (0.55, 0.36, 0.27), (0.09, 0.17, 0.26),
+                (0.07, 0.045, 0.025)),
+    'f_black': (([1, 0], [0, 0, 0, 1]), (0.075, 0.04, 0.024),
+                (0.04, 0.022, 0.012), (0.008, 0.006, 0.005)),
+    'm_asian': (([0, 1], [0, 1, 0, 0]), (0.45, 0.29, 0.18), (0.05, 0.03, 0.017),
+                (0.012, 0.009, 0.007)),
+    'f_middle_eastern': (([1, 0], [1, 0, 0, 0]), (0.31, 0.19, 0.11),
+                         (0.1, 0.06, 0.025), (0.012, 0.008, 0.006)),
+    'm_black': (([0, 1], [0, 0, 0, 1]), (0.15, 0.085, 0.05),
+                (0.05, 0.028, 0.015), (0.01, 0.007, 0.006)),
 }
-BACKGROUND = (0x1F / 255, 0x3A / 255, 0x5F / 255)  # Navy, sRGB.
-CORNER_RADIUS = 40  # Pixels.
 
 
 def distinct_identities(names, candidates=400, shortlist=40, temperature=1.1):
@@ -69,38 +71,20 @@ def distinct_identities(names, candidates=400, shortlist=40, temperature=1.1):
     return {n: chosen[n][1] for n in names}
 
 
-def round_corners(path, color=BACKGROUND, radius=CORNER_RADIUS):
-    """Composites a transparent render onto a rounded rectangle, in place."""
-    image = bpy.data.images.load(path)
-    w, h = image.size
-    px = np.empty(w * h * 4, dtype=np.float32)
-    image.pixels.foreach_get(px)
-    px = px.reshape(h, w, 4)
-    alpha = px[..., 3:4]
-    rgb = px[..., :3] * alpha + np.array(color, np.float32) * (1 - alpha)
-    y, x = np.mgrid[0:h, 0:w] + 0.5
-    cx = np.clip(x, radius, w - radius)
-    cy = np.clip(y, radius, h - radius)
-    inside = np.clip(radius - np.hypot(x - cx, y - cy) + 0.5, 0, 1)
-    out = np.dstack([rgb, inside]).astype(np.float32)
-    result = bpy.data.images.new('rounded', w, h, alpha=True)
-    result.pixels.foreach_set(out.reshape(-1))
-    result.filepath_raw = path
-    result.file_format = 'PNG'
-    result.save()
-
-
-def tint(head, skin, iris):
+def tint(head, skin, iris, brow=None):
+  """Per-head copies of the skin and iris materials with these colours."""
   for slot in head.material_slots:
+    if not slot.material.name.startswith(('GNM Skin', 'GNM Iris')):
+      continue
     mat = slot.material.copy()
     slot.material = mat
-    bsdf = mat.node_tree.nodes.get('Principled BSDF')
-    if bsdf is None:
-      continue
-    if mat.name.startswith('GNM Skin'):
-      bsdf.inputs['Base Color'].default_value = (*skin, 1)
-    elif mat.name.startswith('GNM Iris'):
-      bsdf.inputs['Base Color'].default_value = (*iris, 1)
+    node = mat.node_tree.nodes['GNM Shader']
+    if 'Skin Tone' in node.inputs:
+      node.inputs['Skin Tone'].default_value = (*skin, 1)
+      if brow is not None:
+        node.inputs['Brow Color'].default_value = (*brow, 1)
+    else:
+      node.inputs['Iris Color'].default_value = (*iris, 1)
 
 
 def add(seed, weights, expression=None, value=0.0, x=0.0):
@@ -132,8 +116,8 @@ def hero():
     rig.sync_joints(bpy.context, head)
     for key, value in expressions[i].items():
       head.data.shape_keys.key_blocks[key].value = value
-    _, skin, iris = PHENOTYPES[name]
-    tint(head, skin, iris)
+    _, skin, iris, brows = PHENOTYPES[name]
+    tint(head, skin, iris, brows)
     bone = head.genome.rig.pose.bones['head']
     bone.rotation_mode = 'XYZ'
     bone.rotation_euler = (0.0, (i - 2) * -0.12, 0.0)
@@ -144,7 +128,6 @@ def hero():
   bpy.context.scene.render.image_settings.color_mode = 'RGBA'
   path = os.path.join(OUT, 'hero.png')
   studio.render(path)
-  round_corners(path)
 
 
 def expressions():
@@ -157,8 +140,8 @@ def expressions():
   for i, (_, expression) in enumerate(shots):
     head = add(4, ([0.3, 0.7], [0.2, 0.3, 0.3, 0.2]), expression,
                x=(i - 2.5) * spacing)
-    _, skin, iris = PHENOTYPES['f_middle_eastern']
-    tint(head, skin, iris)
+    _, skin, iris, brows = PHENOTYPES['f_middle_eastern']
+    tint(head, skin, iris, brows)
   studio.setup_studio(target=(0.0, 0.0, 0.26), distance=3.0,
                       resolution=(2400, 620), ortho_scale=1.66,
                       view=(0.0, -1.0, 0.05))
@@ -166,7 +149,6 @@ def expressions():
   bpy.context.scene.render.image_settings.color_mode = 'RGBA'
   path = os.path.join(OUT, 'expressions.png')
   studio.render(path)
-  round_corners(path)
 
 
 for name in ONLY:

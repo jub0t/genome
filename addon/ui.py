@@ -5,6 +5,7 @@
 import bpy
 
 from . import icons
+from . import materials as procedural
 from . import ops
 from . import prefs
 from . import rig
@@ -300,6 +301,36 @@ class GENOME_PT_materials(_HeadPanel, bpy.types.Panel):
   def draw(self, context):
     layout = self.layout
     head = _head(context)
+    for slot in head.material_slots:
+      node = procedural.shader_node(slot.material)
+      if node is None:
+        continue
+      if 'Skin Tone' in node.inputs:
+        box = layout.box()
+        box.label(text='Skin', icon_value=icons.get('mat_skin'))
+        row = box.row(align=True)
+        for index, (label, _) in enumerate(procedural.SKIN_TONES):
+          row.operator(ops.GENOME_OT_skin_tone.bl_idname,
+                       text=label).index = index
+        box.prop(node.inputs['Skin Tone'], 'default_value', text='Tone')
+        col = box.column(align=True)
+        for name in ('Redness', 'Mottling', 'Freckles', 'Lip Tint'):
+          col.prop(node.inputs[name], 'default_value', text=name, slider=True)
+        row = box.row(align=True)
+        row.prop(node.inputs['Eyebrows'], 'default_value', text='Eyebrows',
+                 slider=True)
+        row.prop(node.inputs['Brow Color'], 'default_value', text='')
+        col = box.column(align=True)
+        for name in ('Pores', 'Roughness', 'Oiliness'):
+          col.prop(node.inputs[name], 'default_value', text=name, slider=True)
+        col.prop(node.inputs['Subsurface'], 'default_value',
+                 text='Subsurface')
+      elif 'Iris Color' in node.inputs:
+        row = layout.row(align=True)
+        row.label(text='Iris', icon_value=icons.get('mat_iris'))
+        row.prop(node.inputs['Iris Color'], 'default_value', text='')
+        row.prop(node.inputs['Fibers'], 'default_value', text='Fibers',
+                 slider=True)
     col = layout.column(align=True)
     shown = 0
     for slot in head.material_slots:
