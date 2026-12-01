@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag like v0.1.0 (matching `version` in addon/blender_manifest.toml)
+# to publish an installable extension zip.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches manifest version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' addon/blender_manifest.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match manifest version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build extension zip
+        run: |
+          mkdir -p dist
+          (cd addon && zip -r -X "../dist/genome-$VERSION.zip" . \
+            -x '*__pycache__*' '*.pyc' '.DS_Store')
+          unzip -l "dist/genome-$VERSION.zip" | tail -1
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "dist/genome-$VERSION.zip" --generate-notes
