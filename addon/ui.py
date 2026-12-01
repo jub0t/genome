@@ -110,18 +110,19 @@ class GENOME_PT_identity(_HeadPanel, bpy.types.Panel):
       col.prop(pg, name, slider=True)
     col = box.column(align=True)
     row = col.row(align=True)
-    row = _iprop(col, pg, 'seed', 'dice')
+    row = col.row(align=True)
+    row.prop(pg, 'seed')
     op = row.operator(ops.GENOME_OT_generate_identity.bl_idname, text='',
                       icon='FILE_REFRESH')
     op.new_seed = True
-    _iprop(col, pg, 'temperature', 'variation', slider=True)
+    col.prop(pg, 'temperature', slider=True)
     if not pg.live_generate:
       box.operator(ops.GENOME_OT_generate_identity.bl_idname,
                    icon='PLAY').new_seed = False
 
     key = rig.shape_key(head, rig.IDENTITY_KEY)
     if key is not None:
-      _iprop(layout, key, 'value', 'MOD_CAST', text='Strength', slider=True)
+      layout.prop(key, 'value', text='Strength', slider=True)
 
     row = layout.row(align=True)
     row.prop(pg, 'random_scope', text='')

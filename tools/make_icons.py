@@ -488,23 +488,6 @@ def _(i):
 
 
 # Generator and rig.
-@icon('dice')
-def _(i):
-  i.polyline([(0.18, 0.18), (0.82, 0.18), (0.82, 0.82), (0.18, 0.82)],
-             closed=True)
-  for x, y in ((0.34, 0.34), (0.5, 0.5), (0.66, 0.66), (0.66, 0.34),
-               (0.34, 0.66)):
-    i.disk(x, y, 0.06)
-
-
-@icon('variation')
-def _(i):
-  rng = np.random.default_rng(3)
-  for x, y in rng.uniform(0.18, 0.82, (9, 2)):
-    i.disk(x, y, 0.055)
-  i.circle(0.5, 0.5, 0.42, STROKE * 0.6)
-
-
 @icon('symmetry')
 def _(i):
   i.arc(0.5, 0.5, 0.36, 0.42, 90, 270)
