@@ -4,7 +4,7 @@
 
 **Parametric, riggable human heads in Blender, powered by Google's [GNM Head](https://github.com/google/gnm) model.**
 
-![Five generated GNM heads](docs/images/hero.jpg)
+![Five generated GNM heads](docs/images/hero.png)
 
 [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [Python interop](#working-with-the-gnm-python-package) · [How it works](#how-it-works)
 
@@ -28,7 +28,7 @@ Genome turns [GNM Head](https://arxiv.org/abs/2607.23687), a high-fidelity 3D mo
 - **Crowds**: a grid of distinct heads in one click, each one still editable.
 - **Export anywhere**: FBX, glTF and USD carry the shape keys and armature, so heads work in Unreal, Unity, Godot and three.js.
 
-![The same identity with six expressions](docs/images/expressions.jpg)
+![The same identity with six expressions](docs/images/expressions.png)
 
 ## Install
 
