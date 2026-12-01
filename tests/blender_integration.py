@@ -249,6 +249,91 @@ def main():
     check('animation export round trip', back['expression'].shape ==
           seq['expression'].shape and err < 1e-3, f'max coeff err {err:.1e}')
 
+  # ------------------------------------------------- sculpt detail, UDIMs
+  bpy.context.view_layer.objects.active = head
+  key = rig.shape_key(head, rig.IDENTITY_KEY)
+  co = np.empty(model.num_vertices * 3, np.float32)
+  key.data.foreach_get('co', co)
+  bumped = co.reshape(-1, 3).copy()
+  bumped[1000] += (0.0, -0.004, 0.0)  # A 4 mm pimple GNM can't represent.
+  key.data.foreach_set('co', bumped.reshape(-1))
+  bpy.ops.genome.project(source='IDENTITY_KEY', keep_residual=True)
+  head.genome.gaze_influence = 0.0
+  total = np.empty_like(co)
+  depsgraph = bpy.context.evaluated_depsgraph_get()
+  rig.reset_pose(head)
+  bpy.ops.genome.reset_expression()
+  for k in head.data.shape_keys.key_blocks:
+    if k.name.startswith('anim_'):
+      k.value = 0.0
+  ident = rig.shape_key(head, rig.IDENTITY_KEY)
+  detail = rig.shape_key(head, rig.RESIDUAL_KEY)
+  ident_co = np.empty_like(co); detail_co = np.empty_like(co)
+  base_co = np.empty_like(co)
+  ident.data.foreach_get('co', ident_co); detail.data.foreach_get('co', detail_co)
+  head.data.shape_keys.key_blocks[0].data.foreach_get('co', base_co)
+  combined = (ident_co + detail_co - base_co).reshape(-1, 3)
+  check('keep detail preserves the sculpt',
+        np.abs(combined - bumped).max() < 1e-5,
+        f'max err {np.abs(combined - bumped).max():.1e} m')
+
+  result = bpy.ops.genome.sculpt_identity()
+  check('sculpt identity enters sculpt mode', result == {'FINISHED'}
+        and bpy.context.mode == 'SCULPT'
+        and head.active_shape_key.name == rig.IDENTITY_KEY)
+  bpy.ops.object.mode_set(mode='OBJECT')
+
+  tiles_dir = tempfile.mkdtemp()
+  for tile in range(1001, 1008):
+    image = bpy.data.images.new(f'tile{tile}', 8, 8)
+    image.filepath_raw = os.path.join(tiles_dir, f'face.{tile}.png')
+    image.file_format = 'PNG'
+    image.save()
+  result = bpy.ops.genome.load_udim(
+      filepath=os.path.join(tiles_dir, 'face.1001.png'))
+  skin = head.data.materials[0].node_tree
+  tex = skin.nodes['GNM UDIM']
+  check('load UDIM textures', result == {'FINISHED'} and tex.image is not None
+        and tex.image.source == 'TILED' and len(tex.image.tiles) == 7
+        and skin.nodes['Principled BSDF'].inputs['Base Color'].is_linked,
+        f'{len(tex.image.tiles) if tex.image else 0} tiles')
+
+  # ------------------------------------------------------------- exporters
+  export_dir = tempfile.mkdtemp()
+  for obj in bpy.context.selected_objects:
+    obj.select_set(False)
+  head.select_set(True)
+  head.genome.rig.select_set(True)
+  glb = os.path.join(export_dir, 'head.glb')
+  bpy.ops.export_scene.gltf(filepath=glb, use_selection=True,
+                            export_morph=True, export_skins=True)
+  with open(glb, 'rb') as f:
+    blob = f.read()
+  length = int.from_bytes(blob[12:16], 'little')
+  gltf = json.loads(blob[20:20 + length])
+  targets = len(gltf['meshes'][0]['primitives'][0].get('targets', []))
+  keys_count = len(head.data.shape_keys.key_blocks) - 1
+  check('glTF export with morph targets and skin',
+        targets == keys_count and len(gltf.get('skins', [])) == 1,
+        f'{targets} targets / {keys_count} keys')
+  fbx = os.path.join(export_dir, 'head.fbx')
+  result = bpy.ops.export_scene.fbx(filepath=fbx, use_selection=True)
+  check('FBX export', result == {'FINISHED'} and os.path.getsize(fbx) > 1e6,
+        f'{os.path.getsize(fbx) / 1e6:.1f} MB')
+  usd = os.path.join(export_dir, 'head.usdc')
+  try:
+    kwargs = {'selected_objects_only': True}
+    props = bpy.ops.wm.usd_export.get_rna_type().properties
+    for name in ('export_shapekeys', 'export_armatures'):
+      if name in props:
+        kwargs[name] = True
+    result = bpy.ops.wm.usd_export(filepath=usd, **kwargs)
+    usd_ok = result == {'FINISHED'} and os.path.getsize(usd) > 1e5
+    check('USD export (shape keys + armature options)', usd_ok
+          and 'export_shapekeys' in kwargs, f'{sorted(kwargs)}')
+  except Exception as e:  # pylint: disable=broad-except
+    check('USD export', False, str(e))
+
   # ---------------------------------------------------------------- crowd
   t0 = time.perf_counter()
   result = bpy.ops.genome.add_crowd(count=9, columns=3, seed=3)

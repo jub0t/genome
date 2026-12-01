@@ -134,7 +134,7 @@ Blender's shape-key sum and armature deform give exactly GNM's output. The add-o
 
 ## Exporting to game engines
 
-- **glTF / GLB**: enable *Shape Keys* and *Skinning*. Expressions become morph targets.
+- **glTF / GLB**: enable *Shape Keys* and *Skinning*. Expressions become morph targets. glTF has no UDIMs, so Blender's exporter splits the mesh into one primitive per tile.
 - **FBX**: shape keys survive as long as the only modifier is the armature, so leave the optional subdivision off when exporting.
 - The mesh is quads; engines triangulate on import.
 
