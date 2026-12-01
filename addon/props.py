@@ -47,16 +47,33 @@ def _gaze_changed(self, _context):
 
 
 _IDENTITY_REGIONS = [
-    ('head', 'Head', 'Head and face shape (170 components)'),
-    ('eyes', 'Eyes', 'Eyeball shape (3 components)'),
-    ('teeth', 'Teeth', 'Teeth and gums (80 components)'),
+    ('head', 'Head', 'Head and face shape (170 components)', 'region_head'),
+    ('eyes', 'Eyes', 'Eyeball shape (3 components)', 'region_eyes'),
+    ('teeth', 'Teeth', 'Teeth and gums (80 components)', 'region_teeth'),
 ]
 _EXPRESSION_REGIONS = [
-    ('lower_face_region', 'Lower Face', 'Mouth, cheeks, jaw (150 components)'),
-    ('left_eye_region', 'Left Eye', 'Left eye region (100 components)'),
-    ('right_eye_region', 'Right Eye', 'Right eye region (100 components)'),
-    ('tongue', 'Tongue', 'Tongue (32 components)'),
+    ('lower_face_region', 'Mouth', 'Mouth, cheeks and jaw (150 components)',
+     'region_mouth'),
+    ('left_eye_region', 'Left Eye', 'Left eye region (100 components)',
+     'region_left_eye'),
+    ('right_eye_region', 'Right Eye', 'Right eye region (100 components)',
+     'region_right_eye'),
+    ('tongue', 'Tongue', 'Tongue (32 components)', 'region_tongue'),
 ]
+# Blender requires Python to keep references to dynamic enum items.
+_ENUM_CACHE = {}
+
+
+def _enum_items(key, regions, extra=()):
+  def items(_self, _context):
+    from . import icons  # pylint: disable=g-import-not-at-top
+    _ENUM_CACHE[key] = [
+        (identifier, name, description, icons.get(icon) or 'NONE', index)
+        for index, (identifier, name, description, icon) in enumerate(
+            (*extra, *regions))
+    ]
+    return _ENUM_CACHE[key]
+  return items
 
 
 class GenomeHeadSettings(bpy.types.PropertyGroup):
@@ -124,17 +141,20 @@ class GenomeHeadSettings(bpy.types.PropertyGroup):
   # PCA randomiser.
   random_scope: EnumProperty(
       name='Scope',
-      items=[('all', 'All', 'Head, eyes and teeth')] + _IDENTITY_REGIONS,
-      default='head',
+      items=_enum_items('scope', _IDENTITY_REGIONS,
+                        (('all', 'All', 'Head, eyes and teeth', ''),)),
+      default=1,
   )
   random_sigma: FloatProperty(name='Sigma', min=0.0, soft_max=3.0,
                               default=1.0,
                               description='Standard deviation of samples')
 
   # UI state.
-  identity_region: EnumProperty(name='Region', items=_IDENTITY_REGIONS)
+  identity_region: EnumProperty(
+      name='Region', items=_enum_items('identity', _IDENTITY_REGIONS))
   identity_page: IntProperty(name='Page', min=0, default=0)
-  expression_region: EnumProperty(name='Region', items=_EXPRESSION_REGIONS)
+  expression_region: EnumProperty(
+      name='Region', items=_enum_items('expression', _EXPRESSION_REGIONS))
   expression_page: IntProperty(name='Page', min=0, default=0)
   expression_seed: IntProperty(name='Seed', min=0, default=0)
 

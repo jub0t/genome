@@ -464,7 +464,7 @@ def build_head(
   # Shape keys.
   obj.shape_key_add(name='Basis', from_mix=False)
   key = obj.shape_key_add(name=IDENTITY_KEY, from_mix=False)
-  key.slider_min, key.slider_max, key.value = -1.0, 2.0, 1.0
+  key.slider_min, key.slider_max, key.value = 0.0, 2.0, 1.0
   if expressions:
     sampler = semantic.sampler()
     vectors = {}
@@ -472,7 +472,7 @@ def build_head(
       key = obj.shape_key_add(
           name=EXPRESSION_KEY_PREFIX + class_name, from_mix=False
       )
-      key.slider_min, key.slider_max, key.value = -1.0, 2.0, 0.0
+      key.slider_min, key.slider_max, key.value = 0.0, 1.0, 0.0
       vectors[key.name] = sampler.expression_vector(index)
     pupils = model.expression_ranges.get('pupils')
     if pupils:
@@ -484,7 +484,7 @@ def build_head(
     for key_name, vector in vectors.items():
       write_expression_key(obj, key_name, vector)
   key = obj.shape_key_add(name=CUSTOM_EXPRESSION_KEY, from_mix=False)
-  key.slider_min, key.slider_max, key.value = -1.0, 2.0, 1.0
+  key.slider_min, key.slider_max, key.value = 0.0, 2.0, 1.0
   obj.active_shape_key_index = 0
 
   if identity is not None:
@@ -530,8 +530,7 @@ def add_gaze_target(head):
   centre = sum((b.head_local for b in eyes), Vector()) / len(eyes)
   target = bpy.data.objects.new(f'{head.name}_gaze', None)
   target.empty_display_type = 'CIRCLE'
-  target.empty_display_size = 0.035
-  target.rotation_euler = (math.pi / 2, 0.0, 0.0)  # Face the camera.
+  target.empty_display_size = 0.035  # A circle empty already faces -Y.
   for collection in rig.users_collection:
     collection.objects.link(target)
   target.parent = rig

@@ -4,13 +4,14 @@
 
 import bpy
 
+from . import icons
 from . import ops
 from . import prefs
 from . import props
 from . import rig
 from . import ui
 
-_MODULES = (prefs, props, ops, ui)
+_MODULES = (icons, prefs, props, ops, ui)
 
 
 @bpy.app.handlers.persistent

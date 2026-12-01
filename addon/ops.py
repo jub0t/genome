@@ -420,7 +420,7 @@ class GENOME_OT_save_expression(_HeadOperator, bpy.types.Operator):
     if key is None:
       key = head.shape_key_add(name=name, from_mix=False)
       key.value = 0.0
-    key.slider_min, key.slider_max = -1.0, 2.0
+    key.slider_min, key.slider_max = 0.0, 1.0
     rig.write_expression_key(head, key.name, vector)
     self.report({'INFO'}, f'Saved {key.name}')
     return {'FINISHED'}

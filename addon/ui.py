@@ -4,10 +4,26 @@
 
 import bpy
 
+from . import icons
 from . import ops
 from . import prefs
 from . import rig
 from .core import semantic
+
+
+def _iprop(layout, data, prop, icon, **kwargs):
+  """A property with a pictogram in its own column (sliders draw no icon).
+
+  `icon` is one of our pictograms (addon/icons) or a built-in icon name.
+  """
+  row = layout.row(align=True)
+  value = icons.get(icon)
+  if value:
+    row.label(text='', icon_value=value)
+  else:
+    row.label(text='', icon=icon)
+  row.prop(data, prop, **kwargs)
+  return row
 
 
 def _head(context):
@@ -52,7 +68,7 @@ class GENOME_PT_main(_Panel, bpy.types.Panel):
     row = layout.row(align=True)
     row.scale_y = 1.3
     row.operator(ops.GENOME_OT_add_head.bl_idname, text='Add Head',
-                 icon='ADD')
+                 icon_value=icons.get('region_head'))
     row.operator(ops.GENOME_OT_add_crowd.bl_idname, text='Crowd',
                  icon='COMMUNITY')
     head = _head(context)
@@ -72,7 +88,7 @@ class GENOME_PT_identity(_HeadPanel, bpy.types.Panel):
   bl_parent_id = 'GENOME_PT_main'
 
   def draw_header(self, _context):
-    self.layout.label(icon='SHADERFX')
+    self.layout.label(icon_value=icons.get('region_head'))
 
   def draw(self, context):
     layout = self.layout
@@ -94,21 +110,18 @@ class GENOME_PT_identity(_HeadPanel, bpy.types.Panel):
       col.prop(pg, name, slider=True)
     col = box.column(align=True)
     row = col.row(align=True)
-    row.prop(pg, 'seed')
+    row = _iprop(col, pg, 'seed', 'dice')
     op = row.operator(ops.GENOME_OT_generate_identity.bl_idname, text='',
                       icon='FILE_REFRESH')
     op.new_seed = True
-    col.prop(pg, 'temperature', slider=True)
+    _iprop(col, pg, 'temperature', 'variation', slider=True)
     if not pg.live_generate:
       box.operator(ops.GENOME_OT_generate_identity.bl_idname,
                    icon='PLAY').new_seed = False
 
     key = rig.shape_key(head, rig.IDENTITY_KEY)
     if key is not None:
-      row = layout.row()
-      row.prop(key, 'value', text='Strength', slider=True)
-      if key.value > 1.0001:
-        row.label(text='', icon='MOD_CAST')
+      _iprop(layout, key, 'value', 'MOD_CAST', text='Strength', slider=True)
 
     row = layout.row(align=True)
     row.prop(pg, 'random_scope', text='')
@@ -116,7 +129,8 @@ class GENOME_PT_identity(_HeadPanel, bpy.types.Panel):
     row.operator(ops.GENOME_OT_randomize_identity.bl_idname, text='',
                  icon='MOD_NOISE')
     row = layout.row(align=True)
-    row.operator(ops.GENOME_OT_mirror_identity.bl_idname, icon='MOD_MIRROR')
+    row.operator(ops.GENOME_OT_mirror_identity.bl_idname,
+                 icon_value=icons.get('symmetry'))
     row.operator(ops.GENOME_OT_reset_identity.bl_idname, text='Reset',
                  icon='LOOP_BACK').scope = 'all'
 
@@ -163,7 +177,7 @@ class GENOME_PT_expression(_HeadPanel, bpy.types.Panel):
   bl_parent_id = 'GENOME_PT_main'
 
   def draw_header(self, _context):
-    self.layout.label(icon='MONKEY')
+    self.layout.label(icon_value=icons.get('exp_happy'))
 
   def draw(self, context):
     layout = self.layout
@@ -183,8 +197,7 @@ class GENOME_PT_expression(_HeadPanel, bpy.types.Panel):
       key = rig.shape_key(head, name)
       if key is None:
         continue
-      row = col.row(align=True)
-      row.prop(key, 'value', text=label, slider=True)
+      row = _iprop(col, key, 'value', name, text=label, slider=True)
       op = row.operator(ops.GENOME_OT_vary_expression.bl_idname, text='',
                         icon='FILE_REFRESH')
       op.key_name, op.canonical = name, False
@@ -203,16 +216,17 @@ class GENOME_PT_expression(_HeadPanel, bpy.types.Panel):
         label = key.name
         if label == rig.PUPIL_KEY:
           continue
-        col.prop(key, 'value', text=label.removeprefix(
+        _iprop(col, key, 'value', 'exp_neutral', text=label.removeprefix(
             rig.EXPRESSION_KEY_PREFIX).replace('_', ' ').title(), slider=True)
 
     col = layout.column(align=True)
     key = rig.shape_key(head, rig.PUPIL_KEY)
     if key is not None:
-      col.prop(key, 'value', text='Pupil Dilation', slider=True)
+      _iprop(col, key, 'value', 'pupil', text='Pupil Dilation', slider=True)
     key = rig.shape_key(head, rig.CUSTOM_EXPRESSION_KEY)
     if key is not None:
-      col.prop(key, 'value', text='Custom Expression', slider=True)
+      _iprop(col, key, 'value', 'custom_expression', text='Custom Expression',
+             slider=True)
     anim = [b for b in head.data.shape_keys.key_blocks
             if b.name.startswith('anim_')] if head.data.shape_keys else []
     if anim:
@@ -266,11 +280,12 @@ class GENOME_PT_pose(_HeadPanel, bpy.types.Panel):
     constraints = rig.gaze_constraints(head)
     if constraints:
       col = layout.column(align=True)
-      col.prop(pg, 'gaze_influence', slider=True)
+      _iprop(col, pg, 'gaze_influence', 'gaze', slider=True)
       if pg.gaze_target is not None:
         col.prop(pg.gaze_target, 'location', text='Gaze Target')
     else:
-      layout.operator(ops.GENOME_OT_add_gaze.bl_idname, icon='HIDE_OFF')
+      layout.operator(ops.GENOME_OT_add_gaze.bl_idname,
+                      icon_value=icons.get('gaze'))
 
 
 class GENOME_PT_materials(_HeadPanel, bpy.types.Panel):
@@ -294,7 +309,8 @@ class GENOME_PT_materials(_HeadPanel, bpy.types.Panel):
       if bsdf is None:
         continue
       row = col.row(align=True)
-      row.label(text=mat.name.removeprefix('GNM ').split('.')[0])
+      label = mat.name.removeprefix('GNM ').split('.')[0]
+      row.label(text=label, icon_value=icons.get(f'mat_{label.lower()}'))
       base = bsdf.inputs['Base Color']
       if base.is_linked:
         row.label(text='Texture', icon='IMAGE_DATA')
@@ -350,7 +366,8 @@ class GENOME_PT_io(_HeadPanel, bpy.types.Panel):
 def _add_menu(self, _context):
   layout = self.layout
   layout.separator()
-  layout.operator(ops.GENOME_OT_add_head.bl_idname, icon='USER')
+  layout.operator(ops.GENOME_OT_add_head.bl_idname,
+                  icon_value=icons.get('region_head'))
   layout.operator(ops.GENOME_OT_add_crowd.bl_idname, icon='COMMUNITY')
 
 
