@@ -178,7 +178,7 @@ class GENOME_PT_expression(_HeadPanel, bpy.types.Panel):
   bl_parent_id = 'GENOME_PT_main'
 
   def draw_header(self, _context):
-    self.layout.label(icon_value=icons.get('exp_happy'))
+    self.layout.label(icon_value=icons.get('region_mouth'))
 
   def draw(self, context):
     layout = self.layout
@@ -198,7 +198,8 @@ class GENOME_PT_expression(_HeadPanel, bpy.types.Panel):
       key = rig.shape_key(head, name)
       if key is None:
         continue
-      row = _iprop(col, key, 'value', name, text=label, slider=True)
+      row = col.row(align=True)
+      row.prop(key, 'value', text=label, slider=True)
       op = row.operator(ops.GENOME_OT_vary_expression.bl_idname, text='',
                         icon='FILE_REFRESH')
       op.key_name, op.canonical = name, False
@@ -217,17 +218,16 @@ class GENOME_PT_expression(_HeadPanel, bpy.types.Panel):
         label = key.name
         if label == rig.PUPIL_KEY:
           continue
-        _iprop(col, key, 'value', 'exp_neutral', text=label.removeprefix(
+        col.prop(key, 'value', text=label.removeprefix(
             rig.EXPRESSION_KEY_PREFIX).replace('_', ' ').title(), slider=True)
 
     col = layout.column(align=True)
     key = rig.shape_key(head, rig.PUPIL_KEY)
     if key is not None:
-      _iprop(col, key, 'value', 'pupil', text='Pupil Dilation', slider=True)
+      col.prop(key, 'value', text='Pupil Dilation', slider=True)
     key = rig.shape_key(head, rig.CUSTOM_EXPRESSION_KEY)
     if key is not None:
-      _iprop(col, key, 'value', 'custom_expression', text='Custom Expression',
-             slider=True)
+      col.prop(key, 'value', text='Custom Expression', slider=True)
     anim = [b for b in head.data.shape_keys.key_blocks
             if b.name.startswith('anim_')] if head.data.shape_keys else []
     if anim:

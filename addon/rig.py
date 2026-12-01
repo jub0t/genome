@@ -395,7 +395,7 @@ def _build_armature(context, name, model, joints_blender, collection):
 # bone name -> (radius, offset along the bone, palette).
 _CONTROL_SHAPES = {
     'neck': (0.068, 0.0, 'THEME04'),
-    'head': (0.125, 0.115, 'THEME04'),
+    'head': (0.112, 0.155, 'THEME04'),  # Crown height, clear of the eyes.
     'eye.L': (0.013, 0.034, 'THEME09'),
     'eye.R': (0.013, 0.034, 'THEME09'),
 }
