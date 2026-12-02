@@ -13,7 +13,7 @@ import math
 
 import bpy
 
-SKIN_GROUP = 'GNM Skin v1'
+SKIN_GROUP = 'GNM Skin v3'
 IRIS_GROUP = 'GNM Iris v1'
 REGIONS_ATTRIBUTE = 'gnm_regions'
 IRIS_ATTRIBUTE = 'gnm_iris'
@@ -38,6 +38,7 @@ SKIN_INPUTS = (
     ('Eyebrows', 'NodeSocketFloat', 0.9, (0.0, 1.0)),
     ('Brow Color', 'NodeSocketColor', (0.018, 0.011, 0.007, 1.0), None),
     ('Pores', 'NodeSocketFloat', 0.6, (0.0, 1.0)),
+    ('Relief', 'NodeSocketFloat', 0.5, (0.0, 1.0)),
     ('Roughness', 'NodeSocketFloat', 0.45, (0.0, 1.0)),
     ('Oiliness', 'NodeSocketFloat', 0.4, (0.0, 1.0)),
     ('Subsurface', 'NodeSocketFloat', 0.004, (0.0, 0.05)),
@@ -188,37 +189,75 @@ def skin_group():
                     i['Freckles'])
   freckles = b.math('MULTIPLY', freckles, b.math('SUBTRACT', 1.0, lips_mask))
   color = b.mix(freckles, color, b.tint(color, (0.6, 0.43, 0.33)))
-  # 5. Eyebrows: fine strands along the brow, feathered at the edges, only
-  #    on the core of GNM's (generous) brow region.
+  # 5. Eyebrows: a soft base tint of dense short hairs plus long sparse
+  #    strokes along the brow, all on the core of GNM's brow region.
+  brow = b.ramp(brow_mask, [(0.5, 0.0), (0.85, 1.0)])
+  brow = b.math('MULTIPLY', brow, i['Eyebrows'], clamp=True)
+  color = b.mix(b.math('MULTIPLY', brow, 0.35), color, i['Brow Color'])
   strand_space = b.node('ShaderNodeVectorMath', operation='MULTIPLY')
   b.link(p, strand_space.inputs[0])
-  strand_space.inputs[1].default_value = (0.12, 1.0, 1.0)  # Long along X.
-  strands = b.ramp(b.noise(strand_space.outputs['Vector'], 3200.0,
-                           detail=0.0), [(0.44, 0.0), (0.56, 1.0)])
-  clumps = b.ramp(b.noise(p, 420.0, detail=2.0), [(0.3, 0.55), (0.6, 1.0)])
-  brow = b.ramp(brow_mask, [(0.55, 0.0), (0.85, 1.0)])
-  brow = b.math('MULTIPLY', brow, b.math('MULTIPLY', strands, clumps))
-  brow = b.math('MULTIPLY', brow, i['Eyebrows'], clamp=True)
-  color = b.mix(brow, color, i['Brow Color'])
-  # 6. Pores: pits on a cell pattern, denser in the T-zone, plus micro detail.
-  pits = b.ramp(b.voronoi(p, 1500.0), [(0.0, 1.0), (0.28, 0.0)])
-  density = b.math('MULTIPLY_ADD', tzone_mask, 0.8, 0.55)
+  strand_space.inputs[1].default_value = (0.06, 1.0, 1.0)  # Long along X.
+  strands = b.ramp(b.noise(strand_space.outputs['Vector'], 2400.0,
+                           detail=1.0), [(0.52, 0.0), (0.6, 1.0)])
+  clumps = b.ramp(b.noise(p, 300.0, detail=2.0), [(0.3, 0.5), (0.6, 1.0)])
+  strokes = b.math('MULTIPLY', brow, b.math('MULTIPLY', strands, clumps))
+  color = b.mix(strokes, color, b.tint(i['Brow Color'], (0.7, 0.7, 0.7)))
+  # 6. Surface: pores (slightly distorted cells, denser in the T-zone),
+  #    micro grain and mid-scale relief.
+  warp = b.node('ShaderNodeVectorMath', operation='MULTIPLY_ADD')
+  warp_noise = b.node('ShaderNodeTexNoise')
+  b.link(p, warp_noise.inputs['Vector'])
+  warp_noise.inputs['Scale'].default_value = 700.0
+  b.link(warp_noise.outputs['Color'], warp.inputs[0])
+  warp.inputs[1].default_value = (0.0005, 0.0005, 0.0005)
+  b.link(p, warp.inputs[2])
+  skin_space = warp.outputs['Vector']
+  # The polygonal cell network of real skin: raised cells, grooves between.
+  edges = b.node('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE')
+  b.link(skin_space, edges.inputs['Vector'])
+  edges.inputs['Scale'].default_value = 700.0
+  grooves = b.ramp(edges.outputs['Distance'], [(0.0, 0.0), (0.09, 1.0)])
+  fine_edges = b.node('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE')
+  b.link(skin_space, fine_edges.inputs['Vector'])
+  fine_edges.inputs['Scale'].default_value = 1900.0
+  fine_grooves = b.ramp(fine_edges.outputs['Distance'], [(0.0, 0.0),
+                                                         (0.12, 1.0)])
+  cells = b.math('MULTIPLY', grooves, b.math('MULTIPLY_ADD', fine_grooves,
+                                              0.5, 0.5))
+  # Pores: pits at cell junctions, denser in the T-zone.
+  pits = b.ramp(b.voronoi(skin_space, 1100.0), [(0.0, 1.0), (0.2, 0.0)])
+  density = b.math('MULTIPLY_ADD', tzone_mask, 0.8, 0.5)
   pits = b.math('MULTIPLY', pits, density)
-  micro = b.noise(p, 5200.0, detail=2.0)
-  ridges = b.noise(p, 280.0, detail=3.0)
-  height = b.math('MULTIPLY_ADD', micro, 0.35, b.math('MULTIPLY', ridges, 0.3))
-  height = b.math('SUBTRACT', height, pits)
+  micro = b.noise(p, 4500.0, detail=2.0)
+  relief = b.math('MULTIPLY_ADD', b.noise(p, 30.0, detail=6.0, roughness=0.6),
+                  0.6, b.math('MULTIPLY', b.noise(p, 140.0, detail=4.0), 0.4))
+  # Texture is weaker on the lips and eyelids' thin skin.
+  texture = b.math('MULTIPLY', i['Pores'],
+                   b.math('SUBTRACT', 1.0, b.math('MULTIPLY', lips_mask, 0.7)))
+  height = b.math('MULTIPLY_ADD', cells, 0.8,
+                  b.math('MULTIPLY', micro, 0.2))
+  height = b.math('SUBTRACT', height, b.math('MULTIPLY', pits, 0.9))
+  height = b.math('MULTIPLY', height, texture)
+  height = b.math('MULTIPLY_ADD', relief, b.math('MULTIPLY', i['Relief'], 4.0),
+                  height)
   bump = b.node('ShaderNodeBump')
-  b.link(b.math('MULTIPLY', i['Pores'], 0.45), bump.inputs['Strength'])
-  bump.inputs['Distance'].default_value = 0.0004
+  bump.inputs['Strength'].default_value = 0.6
+  bump.inputs['Distance'].default_value = 0.0002
   b.link(height, bump.inputs['Height'])
-  color = b.mix(b.math('MULTIPLY', pits, b.math('MULTIPLY', i['Pores'], 0.25)),
-                color, b.tint(color, (0.7, 0.62, 0.6)))
+  # Grooves and pores catch a little shadow and dirt.
+  cavity = b.math('MULTIPLY', b.math('SUBTRACT', 1.0, cells),
+                  b.math('MULTIPLY', texture, 0.18))
+  cavity = b.math('MULTIPLY_ADD', pits, b.math('MULTIPLY', texture, 0.25),
+                  cavity)
+  color = b.mix(cavity, color, b.tint(color, (0.72, 0.62, 0.58)))
   # 7. Roughness: oily T-zone, glossier lips, micro variation.
   rough = b.math('SUBTRACT', i['Roughness'],
                  b.math('MULTIPLY', tzone_mask,
                         b.math('MULTIPLY', i['Oiliness'], 0.2)))
   rough = b.math('SUBTRACT', rough, b.math('MULTIPLY', lips_mask, 0.12))
+  breakup = b.math('SUBTRACT', b.noise(p, 60.0, detail=4.0), 0.5)
+  rough = b.math('MULTIPLY_ADD', breakup, 0.16, rough)
+  rough = b.math('MULTIPLY_ADD', b.math('SUBTRACT', 1.0, cells), 0.12, rough)
   rough = b.math('MULTIPLY_ADD', micro, 0.08, b.math('SUBTRACT', rough, 0.04),
                  clamp=True)
 

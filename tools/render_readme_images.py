@@ -12,7 +12,8 @@ import studio  # pylint: disable=g-import-not-at-top,wrong-import-position
 
 MODULE = 'bl_ext.user_default.genome'
 OUT = sys.argv[sys.argv.index('--') + 1]
-ONLY = sys.argv[sys.argv.index('--') + 2:] or ['hero', 'expressions']
+ENGINE = os.environ.get('GENOME_RENDER_ENGINE', 'CYCLES')
+ONLY = sys.argv[sys.argv.index('--') + 2:] or ['hero', 'closeup', 'expressions']
 
 addon_utils.enable(MODULE, default_set=True)
 rig = sys.modules[f'{MODULE}.rig']
@@ -34,13 +35,13 @@ PHENOTYPES = {
 }
 
 
-def distinct_identities(names, candidates=400, shortlist=40, temperature=1.1):
-    """One identity per phenotype, chosen to look as different as possible.
+def typical_identities(names, candidates=300, band=(30, 60)):
+    """One natural-looking identity per phenotype group.
 
-    For each phenotype, keep the candidates that lean furthest along the
-    direction separating that phenotype from the average of all of them, then
-    greedily pick one per phenotype maximising the minimum distance between
-    the chosen faces.
+    Samples each group at the generator's normal temperature, keeps only
+    faces in a middle band of distance from the group's average (neither the
+    bland mean face nor the tails, which drift towards caricature), then picks
+    one per group so that the chosen people differ as individuals.
     """
     model = rig.get_model()
     sampler = semantic.sampler()
@@ -49,26 +50,71 @@ def distinct_identities(names, candidates=400, shortlist=40, temperature=1.1):
     def shape(identity):
       return model.identity_offsets(identity)[skin].reshape(-1)
 
-    means = {n: shape(sampler.identity_vector(*PHENOTYPES[n][0])) for n in names}
-    overall = np.mean(list(means.values()), axis=0)
     pools = {}
     for n in names:
-      direction = means[n] - overall
-      direction /= np.linalg.norm(direction) + 1e-12
-      scored = []
+      labels = PHENOTYPES[n][0]
+      mean = shape(sampler.identity_vector(*labels))
+      samples = []
       for seed in range(candidates):
-        identity = sampler.identity_vector(*PHENOTYPES[n][0], seed=seed,
-                                           temperature=temperature)
+        identity = sampler.identity_vector(*labels, seed=seed)
         geometry = shape(identity)
-        scored.append((float((geometry - overall) @ direction), identity,
-                       geometry))
-      scored.sort(key=lambda t: -t[0])
-      pools[n] = scored[:shortlist]
+        samples.append((float(np.linalg.norm(geometry - mean)), identity,
+                        geometry))
+      distances = np.array([d for d, _, _ in samples])
+      low, high = np.percentile(distances, band)
+      pools[n] = [c for c in samples if low <= c[0] <= high]
     chosen = {names[0]: pools[names[0]][0]}
     for n in names[1:]:
       chosen[n] = max(pools[n], key=lambda c: min(
           np.linalg.norm(c[2] - o[2]) for o in chosen.values()))
     return {n: chosen[n][1] for n in names}
+
+
+def stitch(paths, out_path):
+    """Joins RGBA renders left to right into one transparent strip."""
+    tiles = []
+    for path in paths:
+      image = bpy.data.images.load(path)
+      w, h = image.size
+      px = np.empty(w * h * 4, dtype=np.float32)
+      image.pixels.foreach_get(px)
+      tiles.append(px.reshape(h, w, 4))
+      bpy.data.images.remove(image)
+    strip = np.concatenate(tiles, axis=1)
+    h, w = strip.shape[:2]
+    result = bpy.data.images.new('strip', w, h, alpha=True)
+    result.pixels.foreach_set(strip.reshape(-1))
+    result.filepath_raw = out_path
+    result.file_format = 'PNG'
+    result.save()
+    for path in paths:
+      os.remove(path)
+
+
+def portrait(name, identity, expression, out_path, turn=0.42):
+    """A three-quarter portrait of one head on a transparent background."""
+    studio.clear_scene()
+    bpy.ops.genome.add_head(start='TEMPLATE')
+    head = bpy.context.active_object
+    rig.set_identity(head, identity)
+    rig.sync_joints(bpy.context, head)
+    for key, value in expression.items():
+      head.data.shape_keys.key_blocks[key].value = value
+    _, skin, iris, brows = PHENOTYPES[name]
+    tint(head, skin, iris, brows)
+    eyes = [b.head_local for b in head.genome.rig.data.bones
+            if b.name.startswith('eye')]
+    eye_z = sum(e.z for e in eyes) / len(eyes)
+    studio.setup_studio(target=(0.0, 0.0, eye_z - 0.035), distance=1.05,
+                        lens=85, resolution=(720, 900),
+                        view=(-turn, -1.0, 0.04), engine=ENGINE)
+    scene = bpy.context.scene
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = 'RGBA'
+    # Look at the camera, as in a portrait.
+    head.genome.gaze_target.location = (
+        scene.camera.location - head.genome.rig.location)
+    studio.render(out_path)
 
 
 def tint(head, skin, iris, brow=None):
@@ -101,32 +147,27 @@ def add(seed, weights, expression=None, value=0.0, x=0.0):
 
 
 def hero():
-  studio.clear_scene()
   names = list(PHENOTYPES)
-  identities = distinct_identities(names)
-  expressions = [{'exp_happy': 0.6}, {'exp_smile_wide': 0.35},
-                 {'exp_surprise': 0.35}, {'exp_happy': 0.3, 'exp_squint': 0.3},
-                 {}]
-  spacing = 0.27
+  identities = typical_identities(names)
+  expressions = [{'exp_happy': 0.35}, {}, {'exp_happy': 0.2},
+                 {'exp_smile_wide': 0.15}, {}]
+  tiles = []
   for i, name in enumerate(names):
-    bpy.context.scene.cursor.location = ((i - 2) * spacing, 0.0, 0.0)
-    bpy.ops.genome.add_head(start='TEMPLATE')
-    head = bpy.context.active_object
-    rig.set_identity(head, identities[name])
-    rig.sync_joints(bpy.context, head)
-    for key, value in expressions[i].items():
-      head.data.shape_keys.key_blocks[key].value = value
-    _, skin, iris, brows = PHENOTYPES[name]
-    tint(head, skin, iris, brows)
-    bone = head.genome.rig.pose.bones['head']
-    bone.rotation_mode = 'XYZ'
-    bone.rotation_euler = (0.0, (i - 2) * -0.12, 0.0)
-  studio.setup_studio(target=(0.0, 0.0, 0.24), distance=3.0,
-                      resolution=(2000, 760), ortho_scale=1.42,
-                      view=(0.0, -1.0, 0.08))
-  bpy.context.scene.render.film_transparent = True
-  bpy.context.scene.render.image_settings.color_mode = 'RGBA'
-  path = os.path.join(OUT, 'hero.png')
+    path = os.path.join(OUT, f'_tile{i}.png')
+    portrait(name, identities[name], expressions[i], path)
+    tiles.append(path)
+  stitch(tiles, os.path.join(OUT, 'hero.png'))
+
+
+def closeup():
+  """Skin detail at full resolution."""
+  name = 'f_middle_eastern'
+  identity = typical_identities([name])[name]
+  path = os.path.join(OUT, 'skin.png')
+  portrait(name, identity, {'exp_happy': 0.25}, path, turn=0.3)
+  scene = bpy.context.scene
+  scene.camera.data.lens = 135
+  scene.render.resolution_x, scene.render.resolution_y = 1400, 900
   studio.render(path)
 
 

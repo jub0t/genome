@@ -28,8 +28,19 @@ def setup_studio(target=(0.0, 0.0, 0.24), distance=0.9, lens=85,
   scene.view_settings.view_transform = 'AgX'
   scene.view_settings.look = 'AgX - Medium High Contrast'
   if engine == 'CYCLES':
-    scene.cycles.samples = 96
+    scene.cycles.samples = 128
     scene.cycles.use_denoising = True
+    scene.cycles.device = 'GPU'
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for backend in ('METAL', 'OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
+      try:
+        prefs.compute_device_type = backend
+        break
+      except TypeError:
+        continue
+    prefs.get_devices()
+    for device in prefs.devices:
+      device.use = True
   else:
     eevee = scene.eevee
     eevee.taa_render_samples = 64
@@ -50,6 +61,11 @@ def setup_studio(target=(0.0, 0.0, 0.24), distance=0.9, lens=85,
     env.image = bpy.data.images.load(hdri, check_existing=True)
     world.node_tree.links.new(env.outputs['Color'], bg.inputs['Color'])
     bg.inputs['Strength'].default_value = hdri_strength
+  # EEVEE extracts a sun from the HDRI's hot spot; keep its shadow soft.
+  if hasattr(world, 'sun_angle'):
+    world.sun_angle = math.radians(45.0)
+  if hasattr(world, 'use_sun_shadow_jitter'):
+    world.use_sun_shadow_jitter = True
   scene.world = world
 
   target = Vector(target)
@@ -68,13 +84,15 @@ def setup_studio(target=(0.0, 0.0, 0.24), distance=0.9, lens=85,
     data.energy, data.size, data.color = energy, size, color
     light = bpy.data.objects.new(name, data)
     scene.collection.objects.link(light)
+    if hasattr(data, 'use_shadow_jitter'):
+      data.use_shadow_jitter = True  # Soft EEVEE shadows from the area size.
     light.location = target + Vector(location)
     light.rotation_euler = (target - light.location).to_track_quat(
         '-Z', 'Y').to_euler()
 
-  area('Key', (-0.9, -1.1, 0.7), 28, 0.9, (1.0, 0.95, 0.88))
+  area('Key', (-0.9, -1.1, 0.7), 28, 1.6, (1.0, 0.95, 0.88))
   area('Fill', (1.1, -0.8, 0.1), 7, 1.4, (0.85, 0.9, 1.0))
-  area('Rim', (0.3, 1.0, 0.8), 30, 0.6, (0.9, 0.95, 1.0))
+  area('Rim', (0.3, 1.0, 0.8), 14, 1.0, (0.9, 0.95, 1.0))
   return cam
 
 
