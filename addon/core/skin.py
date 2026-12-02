@@ -26,6 +26,7 @@ _REGIONS = {
 CHANNELS = tuple(_REGIONS)
 
 
+
 def _vertex_neighbours(quads: np.ndarray, num_vertices: int):
   edges = np.concatenate([quads[:, [0, 1]], quads[:, [1, 2]],
                           quads[:, [2, 3]], quads[:, [3, 0]]])
